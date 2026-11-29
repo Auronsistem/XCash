@@ -12,7 +12,7 @@ const safe = (s='') => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function filtered(list){return state.currency==='ALL'?list:list.filter(x=>x.currency===state.currency)}
 function authMessage(text,isError=false){$('auth-message').textContent=text;$('auth-message').style.color=isError?'#ff9ba1':'var(--green)'}
-function hideStartupSplash(){const splash=$('startup-splash');if(splash&&!splash.dataset.closing){splash.dataset.closing='1';splash.classList.add('startup-splash-hide');setTimeout(()=>splash.remove(),450);}}
+function hideStartupSplash(){const splash=$('banano-loader');if(splash&&!splash.dataset.closing){splash.dataset.closing='1';splash.classList.add('banano-loader-hidden');setTimeout(()=>splash.remove(),700);}}
 // Seguro de salida: el splash nunca debe bloquear la aplicación si la red tarda.
 const startupFailsafe=setTimeout(hideStartupSplash,8000);
 function showAuth(){ hideStartupSplash();$('auth-screen').classList.remove('hidden');$('app').classList.add('hidden'); }
