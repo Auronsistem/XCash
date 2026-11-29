@@ -37,3 +37,5 @@
 @keyframes banano-float{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-9px) rotate(4deg)}}
 @keyframes banano-arrive{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
 @keyframes banano-progress-fill{0%{width:0}70%{width:76%}100%{width:100%}}
+
+.card-account{background:linear-gradient(135deg,#1b1d24,#282315);border:1px solid #80651b}.card-balance{font-size:30px;font-weight:850;letter-spacing:-1px;margin-top:18px;color:var(--green)}
