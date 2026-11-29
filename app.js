@@ -12,7 +12,8 @@ const safe = (s='') => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function filtered(list){return state.currency==='ALL'?list:list.filter(x=>x.currency===state.currency)}
 function authMessage(text,isError=false){$('auth-message').textContent=text;$('auth-message').style.color=isError?'#ff9ba1':'var(--green)'}
-function hideStartupSplash(){const splash=$('startup-splash');if(splash){splash.classList.add('startup-splash-hide');setTimeout(()=>splash.remove(),450);}}\nfunction showAuth(){ hideStartupSplash();$('auth-screen').classList.remove('hidden');$('app').classList.add('hidden'); }
+function hideStartupSplash(){const splash=$('startup-splash');if(splash){splash.classList.add('startup-splash-hide');setTimeout(()=>splash.remove(),450);}}
+function showAuth(){ hideStartupSplash();$('auth-screen').classList.remove('hidden');$('app').classList.add('hidden'); }
 function showApp(){ hideStartupSplash();$('auth-screen').classList.add('hidden');$('app').classList.remove('hidden');$('user-email').textContent=state.user.user_metadata?.username||state.user.user_metadata?.display_name||'Mi cuenta';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===state.view));render(); }
 let signupStep = 1;
 function showSignupStep(step){
@@ -148,19 +149,40 @@ function comparatorView(){
 }
 
 async function runPriceSearch(query){
-  const q=String(query||'').trim();if(q.length<2)return;
+  const q=String(query||'').trim();
+  if(q.length<2){state.priceError='Escribe al menos 2 caracteres para buscar.';render();return;}
   state.priceQuery=q;state.priceLoading=true;state.priceError='';state.priceResults=[];render();
+  const searchButton=$('price-search-form')?.querySelector('button');
+  if(searchButton){searchButton.disabled=true;searchButton.textContent='Buscando…';}
+  // El historial se guarda en segundo plano: un problema al guardar no debe bloquear la búsqueda.
+  db.from('xcash_price_searches').insert({user_id:state.user.id,query:q})
+    .then(async saved=>{
+      if(saved.error)throw saved.error;
+      const h=await db.from('xcash_price_searches').select('*').order('created_at',{ascending:false}).limit(40);
+      if(h.error)throw h.error;
+      state.priceSearches=h.data||[];
+      if(state.view==='comparator'&&!state.priceLoading)render();
+    })
+    .catch(err=>console.warn('No se pudo guardar el historial:',err));
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),15000);
   try{
-    const saved=await db.from('xcash_price_searches').insert({user_id:state.user.id,query:q});
-    if(saved.error)throw saved.error;
-    const response=await fetch('/api/ml-search?q='+encodeURIComponent(q),{headers:{'Accept':'application/json'}});
+    const response=await fetch('/api/ml-search?q='+encodeURIComponent(q),{
+      headers:{'Accept':'application/json'},signal:controller.signal,cache:'no-store'
+    });
     const data=await response.json().catch(()=>({}));
-    if(!response.ok)throw new Error(data.error||'Mercado Libre no respondió correctamente. Inténtalo de nuevo más tarde.');
-    state.priceResults=(data.results||[]).sort((a,b)=>Number(a.price)-Number(b.price));
-    const h=await db.from('xcash_price_searches').select('*').order('created_at',{ascending:false}).limit(40);if(h.error)throw h.error;state.priceSearches=h.data||[];
-    if(!state.priceResults.length)state.priceError='No encontramos resultados automáticos para esa búsqueda. Prueba otro nombre o abre una tienda de la lista.';
-  }catch(e){state.priceError=e.message||'No se pudo completar la búsqueda.';}
-  finally{state.priceLoading=false;render();}
+    if(!response.ok)throw new Error(data.error||'La tienda respondió con un error ('+response.status+').');
+    state.priceResults=(Array.isArray(data.results)?data.results:[]).filter(p=>Number(p.price)>0).sort((a,b)=>Number(a.price)-Number(b.price));
+    if(!state.priceResults.length)state.priceError='La búsqueda terminó, pero la fuente no devolvió ofertas automáticas. Puedes abrir cualquiera de las tiendas de arriba para consultar el producto.';
+  }catch(e){
+    state.priceError=e.name==='AbortError'
+      ?'La búsqueda tardó demasiado y se canceló. Comprueba tu conexión e inténtalo otra vez.'
+      :(e.message||'No se pudo completar la búsqueda. Comprueba tu conexión e inténtalo de nuevo.');
+  }finally{
+    clearTimeout(timeout);
+    state.priceLoading=false;
+    render();
+  }
 }
 
 function render(){const root=$('view-root');const titles={overview:'Resumen',transactions:'Movimientos',budgets:'Presupuestos',goals:'Metas de ahorro',comparator:'XCash Search'};$('page-title').textContent=titles[state.view];root.innerHTML=({overview,transactions:transactionsView,budgets:budgetsView,goals:goalsView,comparator:comparatorView})[state.view]();wireForms();}
@@ -174,4 +196,5 @@ document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click'
 document.querySelectorAll('.contribute-form').forEach(form=>form.addEventListener('submit',async e=>{e.preventDefault();const g=state.goals.find(x=>x.id===form.dataset.id);const add=Number(new FormData(form).get('add'));if(!g||add<=0)return;const {error}=await db.from('savings_goals').update({saved_amount:Number(g.saved_amount)+add}).eq('id',g.id);if(error){toast(error.message);return}await loadData();render();toast('Aporte registrado');}));}
 db.auth.onAuthStateChange(async(_event,session)=>{if(session?.user&&!state.user){state.user=session.user;try{await loadData();showApp()}catch(e){toast(e.message)}}else if(!session){state.user=null;state.signup=false;showLoginForm();showAuth()}});
 const {data:{session}}=await db.auth.getSession();if(session?.user){state.user=session.user;try{await loadData();showApp()}catch(e){showAuth();authMessage(e.message,true)}}else showAuth();
-setTimeout(hideStartupSplash,12000);\nif('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}
+setTimeout(hideStartupSplash,12000);
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}
