@@ -86,7 +86,7 @@ $('signup-create').addEventListener('click',async()=>{
   }catch(err){authMessage(err.message||'No se pudo crear la cuenta.',true);}
   finally{$('signup-create').disabled=false;}
 });
-$('logout').addEventListener('click',async()=>{await db.auth.signOut();state.user=null;showAuth();});
+$('logout').addEventListener('click',async()=>{await db.auth.signOut();state.user=null;state.signup=false;showLoginForm();showAuth();});
 $('currency-filter').addEventListener('change',e=>{state.currency=e.target.value;render();});
 document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>{state.view=b.dataset.view;document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===b));render();}));
 async function loadData(){if(!state.user)return;const [t,b,g]=await Promise.all([db.from('transactions').select('*').order('occurred_at',{ascending:false}).limit(100),db.from('budgets').select('*').order('created_at',{ascending:false}),db.from('savings_goals').select('*').order('created_at',{ascending:false})]);if(t.error||b.error||g.error)throw (t.error||b.error||g.error);state.transactions=t.data||[];state.budgets=b.data||[];state.goals=g.data||[];}
@@ -108,6 +108,6 @@ const bf=$('budget-form');if(bf)bf.addEventListener('submit',async e=>{e.prevent
 const gf=$('goal-form');if(gf)gf.addEventListener('submit',async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(gf));p.target_amount=Number(p.target_amount);p.saved_amount=Number(p.saved_amount||0);p.target_date=p.target_date||null;p.user_id=state.user.id;const {error}=await db.from('savings_goals').insert(p);if(error){toast(error.message);return}await loadData();render();toast('Meta creada');});
 document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{const table=b.dataset.delete==='goal'?'savings_goals':'budgets';const {error}=await db.from(table).delete().eq('id',b.dataset.id);if(error){toast(error.message);return}await loadData();render();toast('Eliminado');}));
 document.querySelectorAll('.contribute-form').forEach(form=>form.addEventListener('submit',async e=>{e.preventDefault();const g=state.goals.find(x=>x.id===form.dataset.id);const add=Number(new FormData(form).get('add'));if(!g||add<=0)return;const {error}=await db.from('savings_goals').update({saved_amount:Number(g.saved_amount)+add}).eq('id',g.id);if(error){toast(error.message);return}await loadData();render();toast('Aporte registrado');}));}
-db.auth.onAuthStateChange(async(_event,session)=>{if(session?.user&&!state.user){state.user=session.user;try{await loadData();showApp()}catch(e){toast(e.message)}}else if(!session){state.user=null;showAuth()}});
+db.auth.onAuthStateChange(async(_event,session)=>{if(session?.user&&!state.user){state.user=session.user;try{await loadData();showApp()}catch(e){toast(e.message)}}else if(!session){state.user=null;state.signup=false;showLoginForm();showAuth()}});
 const {data:{session}}=await db.auth.getSession();if(session?.user){state.user=session.user;try{await loadData();showApp()}catch(e){showAuth();authMessage(e.message,true)}}else showAuth();
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}
