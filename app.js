@@ -177,7 +177,8 @@ async function runPriceSearch(query){
     const data=await response.json().catch(()=>({}));
     if(!response.ok)throw new Error(data.error||'La tienda respondió con un error ('+response.status+').');
     state.priceResults=(Array.isArray(data.results)?data.results:[]).filter(p=>Number(p.price)>0).sort((a,b)=>Number(a.price)-Number(b.price));
-    if(!state.priceResults.length)state.priceError='La búsqueda terminó, pero la fuente no devolvió ofertas automáticas. Puedes abrir cualquiera de las tiendas de arriba para consultar el producto.';
+    if(data.warning)state.priceError=data.warning;
+    else if(!state.priceResults.length)state.priceError='La búsqueda terminó, pero la fuente no devolvió ofertas automáticas. Puedes abrir cualquiera de las tiendas de arriba para consultar el producto.';
   }catch(e){
     state.priceError=e.name==='AbortError'
       ?'La búsqueda tardó demasiado y se canceló. Comprueba tu conexión e inténtalo otra vez.'
