@@ -130,9 +130,10 @@ async function runPriceSearch(query){
   try{
     const saved=await db.from('xcash_price_searches').insert({user_id:state.user.id,query:q});
     if(saved.error)throw saved.error;
-    const response=await fetch('https://api.mercadolibre.com/sites/MPE/search?q='+encodeURIComponent(q)+'&limit=30&sort=price_asc');
-    if(!response.ok)throw new Error('La búsqueda de productos no está disponible en este momento. Prueba otra vez.');
-    const data=await response.json();state.priceResults=(data.results||[]).sort((a,b)=>Number(a.price)-Number(b.price));
+    const response=await fetch('/api/ml-search?q='+encodeURIComponent(q),{headers:{'Accept':'application/json'}});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data.error||'Mercado Libre no respondió correctamente. Inténtalo de nuevo más tarde.');
+    state.priceResults=(data.results||[]).sort((a,b)=>Number(a.price)-Number(b.price));
     const h=await db.from('xcash_price_searches').select('*').order('created_at',{ascending:false}).limit(40);if(h.error)throw h.error;state.priceSearches=h.data||[];
     if(!state.priceResults.length)state.priceError='No encontramos resultados automáticos para esa búsqueda. Prueba otro nombre o abre una tienda de la lista.';
   }catch(e){state.priceError=e.message||'No se pudo completar la búsqueda.';}
