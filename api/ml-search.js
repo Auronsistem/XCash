@@ -28,7 +28,7 @@ export default async function handler(req, res) {
       console.error('Mercado Libre API status:', upstream.status, body);
       return res.status(502).json({
         error: upstream.status === 401 || upstream.status === 403
-          ? 'Mercado Libre está solicitando autorización para esta búsqueda. Estamos revisando una conexión compatible.'
+          ? 'Mercado Libre no autorizó la consulta automática. Para mostrar ofertas en vivo, XCash necesita una conexión oficial autorizada. Mientras tanto, puedes abrir la búsqueda directamente en Mercado Libre.'
           : 'Mercado Libre no pudo completar la búsqueda en este momento.'
       });
     }
