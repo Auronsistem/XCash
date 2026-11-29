@@ -82,7 +82,7 @@ $('signup-create').addEventListener('click',async()=>{
     if(data?.error)throw new Error(data.error);
     const {data:sessionData,error:sessionError}=await db.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
     if(sessionError)throw sessionError;
-    state.user=sessionData.user;await loadData();showApp();
+    const {data:updated}=await db.auth.updateUser({data:{username}});state.user=updated?.user||sessionData.user;await loadData();showApp();
   }catch(err){authMessage(err.message||'No se pudo crear la cuenta.',true);}
   finally{$('signup-create').disabled=false;}
 });
