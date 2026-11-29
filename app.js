@@ -1,0 +1,113 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+const SUPABASE_URL = 'https://ldpuldkxqddgltymnyzo.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_b00djy5Gg358ITYlJpUvuA_kwr_-dTJ';
+const db = createClient(SUPABASE_URL, SUPABASE_KEY);
+const $ = (id) => document.getElementById(id);
+const state = { user:null, view:'overview', currency:'ALL', transactions:[], budgets:[], goals:[], signup:false };
+const currencyNames = {PEN:'Soles',USD:'Dólares',EUR:'Euros',MXN:'Pesos MXN',COP:'Pesos COP',CLP:'Pesos CLP',ARS:'Pesos ARS',BRL:'Reales',GBP:'Libras'};
+const fmt = (amount,currency) => new Intl.NumberFormat('es-PE',{style:'currency',currency,maximumFractionDigits:2}).format(Number(amount||0));
+const dateLabel = (d) => new Date(d+'T12:00:00').toLocaleDateString('es-PE',{day:'2-digit',month:'short',year:'numeric'});
+const safe = (s='') => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(message){$('toast').textContent=message;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
+function filtered(list){return state.currency==='ALL'?list:list.filter(x=>x.currency===state.currency)}
+function authMessage(text,isError=false){$('auth-message').textContent=text;$('auth-message').style.color=isError?'#ff9ba1':'var(--green)'}
+function showAuth(){ $('auth-screen').classList.remove('hidden');$('app').classList.add('hidden'); }
+function showApp(){ $('auth-screen').classList.add('hidden');$('app').classList.remove('hidden');$('user-email').textContent=state.user.user_metadata?.username||state.user.user_metadata?.display_name||'Mi cuenta';render(); }
+let signupStep = 1;
+function showSignupStep(step){
+  signupStep=step;
+  document.querySelectorAll('.signup-step').forEach(el=>el.classList.toggle('hidden',Number(el.dataset.step)!==step));
+  $('auth-login-fields').classList.add('hidden');
+  $('auth-submit').classList.add('hidden');
+  $('auth-toggle').textContent='Ya tengo cuenta · Iniciar sesión';
+}
+function showLoginForm(){
+  state.signup=false;
+  document.querySelectorAll('.signup-step').forEach(el=>el.classList.add('hidden'));
+  $('auth-login-fields').classList.remove('hidden');
+  $('auth-submit').classList.remove('hidden');
+  $('auth-submit').textContent='Iniciar sesión';
+  $('auth-toggle').textContent='¿No tienes cuenta? Crear una';
+  authMessage('');
+}
+$('auth-toggle').addEventListener('click',()=>{
+  state.signup=!state.signup;
+  if(state.signup){showSignupStep(1);authMessage('');}
+  else showLoginForm();
+});
+$('signup-next').addEventListener('click',()=>{
+  const first=$('signup-first-name').value.trim();
+  if(!first){authMessage('Escribe tus nombres.',true);return;}
+  if(first.length>50||$('signup-surname').value.trim().length>50){authMessage('Los nombres y apellidos admiten hasta 50 caracteres.',true);return;}
+  showSignupStep(2);authMessage('');
+});
+$('signup-back').addEventListener('click',()=>{showSignupStep(1);authMessage('');});
+$('signup-next-birth').addEventListener('click',()=>{
+  const birth=$('signup-birth').value;
+  if(!birth){authMessage('Selecciona tu fecha de nacimiento.',true);return;}
+  const d=new Date(birth+'T00:00:00');
+  const cutoff=new Date();cutoff.setHours(0,0,0,0);cutoff.setFullYear(cutoff.getFullYear()-16);
+  if(Number.isNaN(d.getTime())||d>cutoff){authMessage('XCash está disponible para personas de 16 años o más.',true);return;}
+  showSignupStep(3);authMessage('');
+});
+$('signup-back-birth').addEventListener('click',()=>{showSignupStep(2);authMessage('');});
+$('auth-form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  if(state.signup)return;
+  const username=$('auth-username').value.trim(),password=$('auth-password').value;
+  $('auth-submit').disabled=true;authMessage('Iniciando sesión…');
+  try{
+    const {data,error}=await db.functions.invoke('xcash-auth',{body:{action:'login',username,password}});
+    if(error)throw error;
+    if(data?.error)throw new Error(data.error);
+    const {data:sessionData,error:sessionError}=await db.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
+    if(sessionError)throw sessionError;
+    state.user=sessionData.user;await loadData();showApp();
+  }catch(err){authMessage(err.message||'No se pudo iniciar sesión.',true);}
+  finally{$('auth-submit').disabled=false;}
+});
+$('signup-create').addEventListener('click',async()=>{
+  const username=$('signup-username').value.trim(),password=$('signup-password').value;
+  if(!/^[a-zA-Z0-9_.]{3,20}$/.test(username)){authMessage('El usuario debe tener entre 3 y 20 caracteres: letras, números, punto o guion bajo.',true);return;}
+  if(password.length<8){authMessage('La contraseña debe tener al menos 8 caracteres.',true);return;}
+  $('signup-create').disabled=true;authMessage('Creando tu cuenta…');
+  try{
+    const {data,error}=await db.functions.invoke('xcash-auth',{body:{
+      action:'register',first_name:$('signup-first-name').value.trim(),
+      surname:$('signup-surname').value.trim(),birth_date:$('signup-birth').value,
+      username,password
+    }});
+    if(error)throw error;
+    if(data?.error)throw new Error(data.error);
+    const {data:sessionData,error:sessionError}=await db.auth.setSession({access_token:data.session.access_token,refresh_token:data.session.refresh_token});
+    if(sessionError)throw sessionError;
+    state.user=sessionData.user;await loadData();showApp();
+  }catch(err){authMessage(err.message||'No se pudo crear la cuenta.',true);}
+  finally{$('signup-create').disabled=false;}
+});
+$('logout').addEventListener('click',async()=>{await db.auth.signOut();state.user=null;showAuth();});
+$('currency-filter').addEventListener('change',e=>{state.currency=e.target.value;render();});
+document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>{state.view=b.dataset.view;document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===b));render();}));
+async function loadData(){if(!state.user)return;const [t,b,g]=await Promise.all([db.from('transactions').select('*').order('occurred_at',{ascending:false}).limit(100),db.from('budgets').select('*').order('created_at',{ascending:false}),db.from('savings_goals').select('*').order('created_at',{ascending:false})]);if(t.error||b.error||g.error)throw (t.error||b.error||g.error);state.transactions=t.data||[];state.budgets=b.data||[];state.goals=g.data||[];}
+function totals(list){const map={};for(const x of list){map[x.currency]??={income:0,expense:0};map[x.currency][x.kind]+=Number(x.amount)}return map}
+function moneyCards(map){const entries=Object.entries(map);return entries.length?'<div class="grid currency-cards">'+entries.map(([c,v])=>'<div class="currency-card"><small>'+safe(c)+' · '+safe(currencyNames[c]||c)+'</small><strong>'+fmt(v.income-v.expense,c)+'</strong><small>Balance neto</small></div>').join('')+'</div>':'<div class="empty">Añade tu primer movimiento para ver tu balance.</div>'}
+function recentRows(list){return list.length?'<div class="rows">'+list.slice(0,6).map(x=>'<div class="row-item"><div><div class="row-title">'+safe(x.description||x.category)+'</div><div class="row-sub">'+safe(x.category)+' · '+dateLabel(x.occurred_at)+'</div></div><div class="amount '+x.kind+'">'+(x.kind==='income'?'+':'−')+fmt(x.amount,x.currency)+'</div></div>').join('')+'</div>':'<div class="empty">Todavía no hay movimientos.</div>'}
+function overview(){const list=filtered(state.transactions),sum=totals(list),all=Object.values(sum).reduce((a,v)=>({income:a.income+v.income,expense:a.expense+v.expense}),{income:0,expense:0});const currency=state.currency==='ALL'?'PEN':state.currency;const shown=state.currency==='ALL'?'Vista total (montos agrupados por moneda)':'Moneda seleccionada: '+currency;return '<div class="grid stats-grid"><div class="stat-card"><small>Ingresos registrados</small><strong class="income">'+(state.currency==='ALL'?fmt(all.income,'PEN')+'*':fmt(all.income,currency))+'</strong><div class="sub">'+shown+'</div></div><div class="stat-card"><small>Gastos registrados</small><strong class="expense">'+(state.currency==='ALL'?fmt(all.expense,'PEN')+'*':fmt(all.expense,currency))+'</strong><div class="sub">Suma de movimientos</div></div><div class="stat-card"><small>Movimientos</small><strong>'+list.length+'</strong><div class="sub">Últimos 100 registros</div></div></div><div class="section-head"><h2>Balance por moneda</h2></div>'+moneyCards(sum)+'<div class="grid content-grid" style="margin-top:18px"><section class="panel"><h3>Movimientos recientes</h3>'+recentRows(list)+'</section><section class="panel"><h3>Metas de ahorro</h3>'+goalPreview()+'</section></div><p class="tiny muted">* En “Todas las monedas”, cada moneda se muestra por separado en el balance. Los totales superiores son referenciales y no convierten divisas.</p>'}
+function transactionForm(){return '<section class="form-card"><h3>Registrar movimiento</h3><form id="transaction-form" class="form-grid"><div class="field"><label>Tipo</label><select name="kind"><option value="expense">Gasto / compra</option><option value="income">Ingreso</option></select></div><div class="field"><label>Importe</label><input name="amount" type="number" min="0.01" step="0.01" placeholder="0.00" required /></div><div class="field"><label>Moneda</label><select name="currency">'+currencyOptions()+'</select></div><div class="field"><label>Categoría</label><select name="category"><option>Comida</option><option>Transporte</option><option>Compras</option><option>Servicios</option><option>Estudios</option><option>Salud</option><option>Entretenimiento</option><option>Salario</option><option>Negocio</option><option>Otros</option></select></div><div class="field"><label>Fecha</label><input name="occurred_at" type="date" value="'+new Date().toISOString().slice(0,10)+'" required /></div><div class="field"><label>Descripción</label><input name="description" maxlength="120" placeholder="Ej. Almuerzo, pago, venta…" /></div><div class="field full form-actions"><button class="primary">Guardar movimiento</button></div></form></section>'}
+function currencyOptions(){return Object.entries(currencyNames).map(([c,n])=>'<option value="'+c+'" '+(c==='PEN'?'selected':'')+'>'+c+' · '+n+'</option>').join('')}
+function transactionsView(){return transactionForm()+'<div class="section-head"><h2>Historial</h2></div><section class="panel">'+recentRows(filtered(state.transactions))+'</section>'}
+function budgetForm(){return '<section class="form-card"><h3>Crear presupuesto</h3><form id="budget-form" class="form-grid"><div class="field"><label>Nombre</label><input name="name" maxlength="60" placeholder="Ej. Gastos de comida" required /></div><div class="field"><label>Categoría</label><select name="category"><option>General</option><option>Comida</option><option>Transporte</option><option>Compras</option><option>Servicios</option><option>Entretenimiento</option><option>Otros</option></select></div><div class="field"><label>Límite</label><input name="limit_amount" type="number" min="0.01" step="0.01" required /></div><div class="field"><label>Moneda</label><select name="currency">'+currencyOptions()+'</select></div><div class="field"><label>Periodo</label><select name="period"><option value="monthly">Mensual</option><option value="weekly">Semanal</option><option value="yearly">Anual</option></select></div><div class="field full form-actions"><button class="primary">Guardar presupuesto</button></div></form></section>'}
+function budgetsView(){const cards=filtered(state.budgets);return budgetForm()+'<div class="section-head"><h2>Tus presupuestos</h2></div><div class="grid list-grid">'+(cards.length?cards.map(b=>{const spent=state.transactions.filter(t=>t.kind==='expense'&&t.currency===b.currency&&t.category===b.category).reduce((s,t)=>s+Number(t.amount),0);const pct=Math.min(100,spent/Number(b.limit_amount)*100);return '<article class="list-card"><div class="goal-top"><strong>'+safe(b.name)+'</strong><button class="delete-btn" data-delete="budget" data-id="'+b.id+'">Eliminar</button></div><p class="goal-meta">'+safe(b.category)+' · '+(b.period==='monthly'?'Mensual':b.period==='weekly'?'Semanal':'Anual')+'</p><div class="progress"><span style="width:'+pct+'%"></span></div><div class="goal-top"><span class="goal-meta">'+fmt(spent,b.currency)+' gastados</span><strong>'+fmt(b.limit_amount,b.currency)+'</strong></div></article>'}).join(''):'<div class="empty">Todavía no tienes presupuestos.</div>')+'</div>'}
+function goalForm(){return '<section class="form-card"><h3>Nueva meta de ahorro</h3><form id="goal-form" class="form-grid"><div class="field"><label>Nombre de la meta</label><input name="name" maxlength="60" placeholder="Ej. Mi laptop" required /></div><div class="field"><label>Objetivo</label><input name="target_amount" type="number" min="0.01" step="0.01" required /></div><div class="field"><label>Ya ahorré</label><input name="saved_amount" type="number" min="0" step="0.01" value="0" /></div><div class="field"><label>Moneda</label><select name="currency">'+currencyOptions()+'</select></div><div class="field"><label>Fecha objetivo (opcional)</label><input name="target_date" type="date" /></div><div class="field full form-actions"><button class="primary">Crear meta</button></div></form></section>'}
+function goalPreview(){return state.goals.length?'<div class="rows">'+state.goals.slice(0,3).map(g=>'<div class="row-item"><div><div class="row-title">'+safe(g.name)+'</div><div class="row-sub">'+fmt(g.saved_amount,g.currency)+' de '+fmt(g.target_amount,g.currency)+'</div></div><strong class="amount">'+Math.min(100,Math.round(g.saved_amount/g.target_amount*100))+'%</strong></div>').join('')+'</div>':'<div class="empty">Crea una meta para empezar a ahorrar.</div>'}
+function goalsView(){return goalForm()+'<div class="section-head"><h2>Tus metas</h2></div><div class="grid list-grid">'+(filtered(state.goals).length?filtered(state.goals).map(g=>{const pct=Math.min(100,Number(g.saved_amount)/Number(g.target_amount)*100);return '<article class="list-card"><div class="goal-top"><strong>'+safe(g.name)+'</strong><button class="delete-btn" data-delete="goal" data-id="'+g.id+'">Eliminar</button></div><p class="goal-meta">'+(g.target_date?'Objetivo: '+dateLabel(g.target_date):'Sin fecha límite')+'</p><div class="progress"><span style="width:'+pct+'%"></span></div><div class="goal-top"><span class="goal-meta">'+fmt(g.saved_amount,g.currency)+' ahorrados</span><strong>'+Math.round(pct)+'%</strong></div><p class="goal-meta">Meta: '+fmt(g.target_amount,g.currency)+'</p><form class="contribute-form" data-id="'+g.id+'" style="display:flex;gap:8px;margin-top:12px"><input name="add" type="number" min="0.01" step="0.01" placeholder="Aportar" required style="min-width:0;width:100%;background:#0b1422;color:white;border:1px solid var(--line);border-radius:9px;padding:9px"><button class="primary" style="padding:9px 12px">Sumar</button></form></article>'}).join(''):'<div class="empty">Todavía no tienes metas de ahorro.</div>')+'</div>'}
+function render(){const root=$('view-root');const titles={overview:'Resumen',transactions:'Movimientos',budgets:'Presupuestos',goals:'Metas de ahorro'};$('page-title').textContent=titles[state.view];root.innerHTML=({overview,transactions:transactionsView,budgets:budgetsView,goals:goalsView})[state.view]();wireForms();}
+function wireForms(){const tf=$('transaction-form');if(tf)tf.addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(tf);const payload=Object.fromEntries(f);payload.amount=Number(payload.amount);payload.user_id=state.user.id;const {error}=await db.from('transactions').insert(payload);if(error){toast(error.message);return}await loadData();render();toast('Movimiento guardado');});
+const bf=$('budget-form');if(bf)bf.addEventListener('submit',async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(bf));p.limit_amount=Number(p.limit_amount);p.user_id=state.user.id;const {error}=await db.from('budgets').insert(p);if(error){toast(error.message);return}await loadData();render();toast('Presupuesto creado');});
+const gf=$('goal-form');if(gf)gf.addEventListener('submit',async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(gf));p.target_amount=Number(p.target_amount);p.saved_amount=Number(p.saved_amount||0);p.target_date=p.target_date||null;p.user_id=state.user.id;const {error}=await db.from('savings_goals').insert(p);if(error){toast(error.message);return}await loadData();render();toast('Meta creada');});
+document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{const table=b.dataset.delete==='goal'?'savings_goals':'budgets';const {error}=await db.from(table).delete().eq('id',b.dataset.id);if(error){toast(error.message);return}await loadData();render();toast('Eliminado');}));
+document.querySelectorAll('.contribute-form').forEach(form=>form.addEventListener('submit',async e=>{e.preventDefault();const g=state.goals.find(x=>x.id===form.dataset.id);const add=Number(new FormData(form).get('add'));if(!g||add<=0)return;const {error}=await db.from('savings_goals').update({saved_amount:Number(g.saved_amount)+add}).eq('id',g.id);if(error){toast(error.message);return}await loadData();render();toast('Aporte registrado');}));}
+db.auth.onAuthStateChange(async(_event,session)=>{if(session?.user&&!state.user){state.user=session.user;try{await loadData();showApp()}catch(e){toast(e.message)}}else if(!session){state.user=null;showAuth()}});
+const {data:{session}}=await db.auth.getSession();if(session?.user){state.user=session.user;try{await loadData();showApp()}catch(e){showAuth();authMessage(e.message,true)}}else showAuth();
+if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}
