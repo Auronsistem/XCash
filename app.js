@@ -4,7 +4,7 @@ const SUPABASE_URL = 'https://ldpuldkxqddgltymnyzo.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_b00djy5Gg358ITYlJpUvuA_kwr_-dTJ';
 const db = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
-const state = { user:null, view:'overview', currency:'ALL', transactions:[], budgets:[], goals:[], priceSearches:[], priceResults:[], priceQuery:'', priceLoading:false, priceError:'', signup:false };
+const state = { user:null, view:'comparator', currency:'ALL', transactions:[], budgets:[], goals:[], priceSearches:[], priceResults:[], priceQuery:'', priceLoading:false, priceError:'', signup:false };
 const currencyNames = {PEN:'Soles',USD:'Dólares',EUR:'Euros',MXN:'Pesos MXN',COP:'Pesos COP',CLP:'Pesos CLP',ARS:'Pesos ARS',BRL:'Reales',GBP:'Libras'};
 const fmt = (amount,currency) => new Intl.NumberFormat('es-PE',{style:'currency',currency,maximumFractionDigits:2}).format(Number(amount||0));
 const dateLabel = (d) => new Date(d+'T12:00:00').toLocaleDateString('es-PE',{day:'2-digit',month:'short',year:'numeric'});
@@ -12,8 +12,8 @@ const safe = (s='') => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 function toast(message){$('toast').textContent=message;$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2400)}
 function filtered(list){return state.currency==='ALL'?list:list.filter(x=>x.currency===state.currency)}
 function authMessage(text,isError=false){$('auth-message').textContent=text;$('auth-message').style.color=isError?'#ff9ba1':'var(--green)'}
-function showAuth(){ $('auth-screen').classList.remove('hidden');$('app').classList.add('hidden'); }
-function showApp(){ $('auth-screen').classList.add('hidden');$('app').classList.remove('hidden');$('user-email').textContent=state.user.user_metadata?.username||state.user.user_metadata?.display_name||'Mi cuenta';render(); }
+function hideStartupSplash(){const splash=$('startup-splash');if(splash){splash.classList.add('startup-splash-hide');setTimeout(()=>splash.remove(),450);}}\nfunction showAuth(){ hideStartupSplash();$('auth-screen').classList.remove('hidden');$('app').classList.add('hidden'); }
+function showApp(){ hideStartupSplash();$('auth-screen').classList.add('hidden');$('app').classList.remove('hidden');$('user-email').textContent=state.user.user_metadata?.username||state.user.user_metadata?.display_name||'Mi cuenta';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===state.view));render(); }
 let signupStep = 1;
 function showSignupStep(step){
   signupStep=step;
@@ -174,4 +174,4 @@ document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click'
 document.querySelectorAll('.contribute-form').forEach(form=>form.addEventListener('submit',async e=>{e.preventDefault();const g=state.goals.find(x=>x.id===form.dataset.id);const add=Number(new FormData(form).get('add'));if(!g||add<=0)return;const {error}=await db.from('savings_goals').update({saved_amount:Number(g.saved_amount)+add}).eq('id',g.id);if(error){toast(error.message);return}await loadData();render();toast('Aporte registrado');}));}
 db.auth.onAuthStateChange(async(_event,session)=>{if(session?.user&&!state.user){state.user=session.user;try{await loadData();showApp()}catch(e){toast(e.message)}}else if(!session){state.user=null;state.signup=false;showLoginForm();showAuth()}});
 const {data:{session}}=await db.auth.getSession();if(session?.user){state.user=session.user;try{await loadData();showApp()}catch(e){showAuth();authMessage(e.message,true)}}else showAuth();
-if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}
+setTimeout(hideStartupSplash,12000);\nif('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}
