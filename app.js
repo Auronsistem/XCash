@@ -134,11 +134,19 @@ function renderPriceOffers(){
   }).join('')+'</div>';
 }
 
+function renderStoreSearchCards(){
+  const q=state.priceQuery.trim();
+  return '<div class="store-grid">'+storeSearches.map(([name,url])=>{
+    const href=url+encodeURIComponent(q);
+    return '<a class="store-link" href="'+href+'" target="_blank" rel="noopener noreferrer"><span><strong>'+safe(name)+'</strong><small class="store-caption">'+(q?'Buscar «'+safe(q)+'»':'Abrir buscador')+'</small></span><span>↗</span></a>';
+  }).join('')+'</div>';
+}
 function comparatorView(){
   const history=state.priceSearches.length?'<div class="price-history">'+state.priceSearches.map(x=>'<button class="history-chip" data-repeat-search="'+safe(x.query)+'">'+safe(x.query)+' <small>'+new Date(x.created_at).toLocaleDateString('es-PE')+'</small></button>').join('')+'</div>':'<p class="muted tiny">Tus búsquedas aparecerán aquí.</p>';
-  const results=state.priceLoading?'<div class="empty">Buscando ofertas…</div>':state.priceError?'<div class="empty">'+safe(state.priceError)+(state.priceQuery?'<p><a href="https://listado.mercadolibre.com.pe/'+encodeURIComponent(state.priceQuery).replace(/%20/g,'-')+'" target="_blank" rel="noopener noreferrer">Ver resultados directamente en Mercado Libre ↗</a></p>':'')+'</div>':state.priceResults.length?renderPriceOffers():'<div class="empty">Busca un producto para comparar precios disponibles.</div>';
-  return '<section class="form-card comparator-hero"><p class="eyebrow">COMPARA ANTES DE COMPRAR</p><h2>Encuentra un mejor precio</h2><p class="muted">Busca un producto y revisa resultados disponibles. También puedes abrir la búsqueda directamente en otras tiendas.</p><form id="price-search-form" class="price-search-form"><input name="query" minlength="2" maxlength="120" value="'+safe(state.priceQuery)+'" placeholder="Ej. audífonos JBL Tune 520BT" required><button class="primary" '+(state.priceLoading?'disabled':'')+'>Buscar ofertas</button></form><div class="tiny muted">Los resultados de Mercado Libre se consultan en vivo. Las demás tiendas se abren en su propio buscador; no todas ofrecen acceso automático a sus precios.</div></section><div class="section-head"><h2>Resultados de Mercado Libre Perú</h2><span class="tiny muted">Ordenados por precio cuando el servicio lo permite</span></div>'+results+'<div class="section-head"><h2>Buscar en más tiendas</h2></div><div class="store-grid">'+storeSearches.map(([name,url])=>'<a class="store-link" href="'+url+encodeURIComponent(state.priceQuery || "")+'" target="_blank" rel="noopener noreferrer">'+safe(name)+' <span>↗</span></a>').join('')+'</div><div class="section-head"><h2>Historial de búsquedas</h2></div><section class="panel">'+history+'</section>';
+  const results=state.priceLoading?'<div class="empty">Consultando fuentes disponibles…</div>':state.priceError?'<div class="empty">'+safe(state.priceError)+(state.priceQuery?'<p><a href="https://listado.mercadolibre.com.pe/'+encodeURIComponent(state.priceQuery).replace(/%20/g,'-')+'" target="_blank" rel="noopener noreferrer">Abrir búsqueda en Mercado Libre ↗</a></p>':'')+'</div>':state.priceResults.length?renderPriceOffers():'<div class="empty">Aún no hay ofertas automáticas. Escribe un producto para iniciar la búsqueda.</div>';
+  return '<section class="form-card comparator-hero"><p class="eyebrow">BUSCADOR MULTITIENDA · XCASH</p><h2>XCash Search</h2><p class="muted">Una sola búsqueda para encontrar el producto en distintas tiendas y comparar las ofertas disponibles.</p><form id="price-search-form" class="price-search-form"><input name="query" minlength="2" maxlength="120" value="'+safe(state.priceQuery)+'" placeholder="¿Qué producto quieres encontrar?" required><button class="primary" '+(state.priceLoading?'disabled':'')+'>Buscar en tiendas</button></form><div class="tiny muted">XCash reúne los accesos de búsqueda y muestra precios automáticos solo cuando una fuente autorizada los proporciona. No inventamos precios ni descuentos.</div></section><div class="section-head"><h2>Tiendas para esta búsqueda</h2><span class="tiny muted">'+storeSearches.length+' buscadores</span></div>'+renderStoreSearchCards()+'<div class="section-head"><h2>Ofertas automáticas disponibles</h2><span class="tiny muted">Precios verificados por la fuente</span></div>'+results+'<div class="section-head"><h2>Historial de búsquedas</h2></div><section class="panel">'+history+'</section>';
 }
+
 async function runPriceSearch(query){
   const q=String(query||'').trim();if(q.length<2)return;
   state.priceQuery=q;state.priceLoading=true;state.priceError='';state.priceResults=[];render();
@@ -155,7 +163,7 @@ async function runPriceSearch(query){
   finally{state.priceLoading=false;render();}
 }
 
-function render(){const root=$('view-root');const titles={overview:'Resumen',transactions:'Movimientos',budgets:'Presupuestos',goals:'Metas de ahorro',comparator:'Comparador de precios'};$('page-title').textContent=titles[state.view];root.innerHTML=({overview,transactions:transactionsView,budgets:budgetsView,goals:goalsView,comparator:comparatorView})[state.view]();wireForms();}
+function render(){const root=$('view-root');const titles={overview:'Resumen',transactions:'Movimientos',budgets:'Presupuestos',goals:'Metas de ahorro',comparator:'XCash Search'};$('page-title').textContent=titles[state.view];root.innerHTML=({overview,transactions:transactionsView,budgets:budgetsView,goals:goalsView,comparator:comparatorView})[state.view]();wireForms();}
 function wireForms(){
 const ps=$('price-search-form');if(ps)ps.addEventListener('submit',e=>{e.preventDefault();runPriceSearch(new FormData(ps).get('query'));});
 document.querySelectorAll('[data-repeat-search]').forEach(b=>b.addEventListener('click',()=>runPriceSearch(b.dataset.repeatSearch)));
