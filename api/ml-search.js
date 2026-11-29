@@ -25,11 +25,12 @@ export default async function handler(req, res) {
     const body = await upstream.json().catch(() => ({}));
 
     if (!upstream.ok) {
-      console.error('Mercado Libre API status:', upstream.status, body);
-      return res.status(502).json({
-        error: upstream.status === 401 || upstream.status === 403
-          ? 'Mercado Libre no autorizó la consulta automática. Para mostrar ofertas en vivo, XCash necesita una conexión oficial autorizada. Mientras tanto, puedes abrir la búsqueda directamente en Mercado Libre.'
-          : 'Mercado Libre no pudo completar la búsqueda en este momento.'
+      console.warn('Mercado Libre API unavailable:', upstream.status, body);
+      return res.status(200).json({
+        results: [],
+        warning: upstream.status === 401 || upstream.status === 403
+          ? 'Mercado Libre no autorizó la consulta automática. Las ofertas en vivo volverán cuando XCash tenga acceso oficial. Mientras tanto, puedes abrir la búsqueda directamente en Mercado Libre o en las demás tiendas.'
+          : 'Mercado Libre no pudo completar la búsqueda en este momento. Puedes consultar las tiendas directamente.'
       });
     }
 
@@ -38,7 +39,7 @@ export default async function handler(req, res) {
       paging: body.paging || null
     });
   } catch (error) {
-    console.error('Mercado Libre search failed:', error);
-    return res.status(502).json({ error: 'No se pudo conectar con Mercado Libre. Prueba otra vez.' });
+    console.warn('Mercado Libre search failed:', error);
+    return res.status(200).json({ results: [], warning: 'No se pudo conectar con Mercado Libre ahora. Puedes consultar las tiendas directamente.' });
   }
 }
