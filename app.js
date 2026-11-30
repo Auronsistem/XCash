@@ -16,7 +16,54 @@ function hideStartupSplash(){const splash=$('banano-loader');if(splash&&!splash.
 // Seguro de salida: el splash nunca debe bloquear la aplicación si la red tarda.
 const startupFailsafe=setTimeout(hideStartupSplash,8000);
 function showAuth(){ hideStartupSplash();$('auth-screen').classList.remove('hidden');$('app').classList.add('hidden'); }
-function showApp(){ hideStartupSplash();$('auth-screen').classList.add('hidden');$('app').classList.remove('hidden');$('user-email').textContent=state.user.user_metadata?.username||state.user.user_metadata?.display_name||'Mi cuenta';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===state.view));render(); }
+
+let xcashPresenceTimer = null;
+let xcashPresenceSessionId = null;
+function getXcashPresenceSessionId() {
+  try {
+    let id = sessionStorage.getItem("xcash-presence-session");
+    if (!id) { id = crypto.randomUUID(); sessionStorage.setItem("xcash-presence-session", id); }
+    return id;
+  } catch (_) { return crypto.randomUUID(); }
+}
+async function sendXcashPresence() {
+  if (!state.user) return;
+  const { data: { session } } = await db.auth.getSession();
+  if (!session?.access_token) return;
+  const displayName = state.user.user_metadata?.display_name || state.user.user_metadata?.username || "Usuario";
+  const { error } = await db.from("app_presence").upsert({
+    app_id: "xcash",
+    session_id: xcashPresenceSessionId,
+    user_id: state.user.id,
+    display_name: String(displayName).slice(0, 80),
+    last_seen: new Date().toISOString()
+  }, { onConflict: "app_id,session_id" });
+  if (error) console.warn("XCASH: no se pudo actualizar la presencia:", error.message);
+}
+function startXcashPresence() {
+  if (!state.user) return;
+  xcashPresenceSessionId = getXcashPresenceSessionId();
+  if (xcashPresenceTimer) clearInterval(xcashPresenceTimer);
+  void sendXcashPresence();
+  xcashPresenceTimer = setInterval(() => void sendXcashPresence(), 30000);
+}
+async function stopXcashPresence() {
+  if (xcashPresenceTimer) clearInterval(xcashPresenceTimer);
+  xcashPresenceTimer = null;
+  const userId = state.user?.id;
+  if (userId && xcashPresenceSessionId) {
+    const { error } = await db.from("app_presence").delete()
+      .eq("app_id", "xcash").eq("session_id", xcashPresenceSessionId).eq("user_id", userId);
+    if (error) console.warn("XCASH: no se pudo cerrar la presencia:", error.message);
+  }
+  xcashPresenceSessionId = null;
+  try { sessionStorage.removeItem("xcash-presence-session"); } catch (_) {}
+}
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && state.user) void sendXcashPresence();
+});
+
+function showApp(){ hideStartupSplash();$('auth-screen').classList.add('hidden');$('app').classList.remove('hidden');$('user-email').textContent=state.user.user_metadata?.username||state.user.user_metadata?.display_name||'Mi cuenta';document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x.dataset.view===state.view));render();startXcashPresence(); }
 let signupStep = 1;
 function showSignupStep(step){
   signupStep=step;
@@ -89,7 +136,7 @@ $('signup-create').addEventListener('click',async()=>{
   }catch(err){authMessage(err.message||'No se pudo crear la cuenta.',true);}
   finally{$('signup-create').disabled=false;}
 });
-$('logout').addEventListener('click',async()=>{await db.auth.signOut();state.user=null;state.signup=false;showLoginForm();showAuth();});
+$('logout').addEventListener('click',async()=>{await stopXcashPresence();await db.auth.signOut();state.user=null;state.signup=false;showLoginForm();showAuth();});
 $('currency-filter').addEventListener('change',e=>{state.currency=e.target.value;render();});
 document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>{state.view=b.dataset.view;document.querySelectorAll('.nav-item').forEach(x=>x.classList.toggle('active',x===b));render();}));
 async function loadData(){if(!state.user)return;const [t,b,g,h,k]=await Promise.all([db.from('transactions').select('*').order('occurred_at',{ascending:false}).limit(100),db.from('budgets').select('*').order('created_at',{ascending:false}),db.from('savings_goals').select('*').order('created_at',{ascending:false}),db.from('xcash_price_searches').select('*').order('created_at',{ascending:false}).limit(40),db.from('xcash_cards').select('*').order('created_at',{ascending:false})]);if(t.error||b.error||g.error||h.error||k.error)throw (t.error||b.error||g.error||h.error||k.error);state.transactions=t.data||[];state.budgets=b.data||[];state.goals=g.data||[];state.priceSearches=h.data||[];state.cards=k.data||[];}
@@ -201,7 +248,7 @@ const bf=$('budget-form');if(bf)bf.addEventListener('submit',async e=>{e.prevent
 const gf=$('goal-form');if(gf)gf.addEventListener('submit',async e=>{e.preventDefault();const p=Object.fromEntries(new FormData(gf));p.target_amount=Number(p.target_amount);p.saved_amount=Number(p.saved_amount||0);p.target_date=p.target_date||null;p.user_id=state.user.id;const {error}=await db.from('savings_goals').insert(p);if(error){toast(error.message);return}await loadData();render();toast('Meta creada');});
 document.querySelectorAll('[data-delete]').forEach(b=>b.addEventListener('click',async()=>{const table=b.dataset.delete==='goal'?'savings_goals':'budgets';const {error}=await db.from(table).delete().eq('id',b.dataset.id);if(error){toast(error.message);return}await loadData();render();toast('Eliminado');}));
 document.querySelectorAll('.contribute-form').forEach(form=>form.addEventListener('submit',async e=>{e.preventDefault();const g=state.goals.find(x=>x.id===form.dataset.id);const add=Number(new FormData(form).get('add'));if(!g||add<=0)return;const {error}=await db.from('savings_goals').update({saved_amount:Number(g.saved_amount)+add}).eq('id',g.id);if(error){toast(error.message);return}await loadData();render();toast('Aporte registrado');}));}
-db.auth.onAuthStateChange(async(_event,session)=>{if(session?.user&&!state.user){state.user=session.user;try{await loadData();showApp()}catch(e){toast(e.message)}}else if(!session){state.user=null;state.signup=false;showLoginForm();showAuth()}});
+db.auth.onAuthStateChange(async(_event,session)=>{if(session?.user&&!state.user){state.user=session.user;try{await loadData();showApp()}catch(e){toast(e.message)}}else if(!session){void stopXcashPresence();state.user=null;state.signup=false;showLoginForm();showAuth()}});
 const {data:{session}}=await db.auth.getSession();if(session?.user){state.user=session.user;try{await loadData();showApp()}catch(e){showAuth();authMessage(e.message,true)}}else showAuth();
 clearTimeout(startupFailsafe);
 if('serviceWorker' in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));}
