@@ -18,7 +18,7 @@
 .startup-splash>small{font-size:11px;color:var(--muted)}
 @keyframes startup-loading{0%{transform:translateX(-110%);width:35%}50%{width:65%}100%{transform:translateX(260%);width:35%}}
 
-/* Pantalla de carga original de Banano Studio, compartida con Splash */
+/* Pantalla de carga original de NEXOTHIC, compartida con Splash */
 .banano-loader{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 53%,#241800 0%,#090b12 48%,#03050a 100%);color:#fff;isolation:isolate;opacity:1;visibility:visible;transition:opacity .62s ease,visibility .62s ease}
 .banano-loader-hidden{opacity:0;visibility:hidden;pointer-events:none}
 .banano-light-field{position:absolute;inset:0;overflow:hidden;pointer-events:none}
@@ -119,3 +119,13 @@ button,.nav-item,.logout,.primary{min-height:42px}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Identidad NEXOTHIC: solo pantalla de carga */
+.banano-loader{background:#101016;color:#fff}
+.banano-light-field{display:none}
+.banano-loader-fruit{display:block;width:clamp(110px,33vw,178px);height:auto;filter:none;animation:banano-float 2.5s ease-in-out infinite}
+.banano-loader-title{font-size:clamp(30px,8vw,46px);letter-spacing:.035em;text-shadow:none;color:#fff}
+.banano-loader-subtitle{margin-top:12px;color:#e3e1e8;font-size:clamp(16px,4vw,21px);letter-spacing:.01em;text-transform:none}
+.banano-progress{height:7px;padding:0;background:#292931;border:0;box-shadow:none}
+.banano-progress span{background:linear-gradient(90deg,#f52f39,#ff710b,#ffad13,#f64c91);box-shadow:none}
+@media(prefers-reduced-motion:reduce){.banano-loader-content,.banano-loader-fruit,.banano-progress span{animation:none}.banano-progress span{width:100%}}
